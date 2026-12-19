@@ -1,13 +1,15 @@
 #include "PowerMonitor.h"
 #include "AutoOff.h"
+#include "HttpServer.h"
 
 Logger logger = Logger(false);
 Settings settings = Settings();
 WiFiManager wifi = WiFiManager(&logger, &settings.getSettings()->network);
 DataCollector telemetryCollector = DataCollector();
-WebServer webServer = WebServer(&logger, &settings.getSettings()->network);
+HttpServer httpServer(&logger, &settings.getSettings()->network);
 
 PowerSensor powerSensor = PowerSensor();
+TempSensor tempSensor = TempSensor();
 Relay relay = Relay();
 LED led = LED();
 Button button = Button();
@@ -19,9 +21,10 @@ void setup()
     settings.begin();
     wifi.begin();
     telemetryCollector.begin();
-    webServer.begin();
+    httpServer.begin();
 
     powerSensor.begin();
+    tempSensor.begin();
     led.begin();
     relay.begin();
     button.begin();
@@ -34,9 +37,10 @@ void loop() {
     settings.loop();
     wifi.loop();
     telemetryCollector.loop();
-    webServer.loop();
+    httpServer.loop();
 
     powerSensor.loop();
+    tempSensor.loop();
     autoOff.loop();
     led.loop();
     relay.loop();

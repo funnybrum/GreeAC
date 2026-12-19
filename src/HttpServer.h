@@ -1,13 +1,11 @@
-#ifndef _WEBSERVER_H_
-#define _WEBSERVER_H_
+#ifndef _HTTP_SERVER_H_
+#define _HTTP_SERVER_H_
 
-#include "PowerMonitor.h"
 #include "WebServerBase.h"
-#include "WebPages.h"
 
-class WebServer: public WebServerBase {
+class HttpServer: public WebServerBase {
     public:
-        WebServer(Logger* logger, NetworkSettings* networkSettings);
+        HttpServer(Logger* logger, NetworkSettings* networkSettings);
         void registerHandlers();
         void handle_root();
         void handle_get();

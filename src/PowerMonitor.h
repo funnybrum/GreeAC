@@ -13,24 +13,20 @@
 #define AUTO_OFF_MAX_POWER_W 80.0f
 #define AUTO_OFF_TIMEOUT_MS (3600UL * 1000)
 
-#include <ESP8266WiFi.h>
-#include <ESP8266WebServer.h>
-#include <ESP8266HTTPUpdateServer.h>
-#include <ESP8266mDNS.h>
-
-#include "user_interface.h"
-
-#include "esp8266-base.h"
+#include <esp32-base.h>
 
 #include "LED.h"
 #include "Relay.h"
 #include "PowerSensor.h"
+#include "TempSensor.h"
 #include "Button.h"
 #include "DataCollector.h"
+#include "Settings.h"
 
 // #define SONOFF_POW_R2
 // #define KOOGEEK_P1EU
-#define KOOGEEK_P1EU_V23
+// #define KOOGEEK_P1EU_V23
+#define SHELLY_1PM_GEN4
 
 
 #ifdef SONOFF_POW_R2
@@ -69,6 +65,18 @@
     #include "SensorBL0937.h"
 #endif
 
+#ifdef SHELLY_1PM_GEN4
+    // Shelly 1PM Gen4 with BL0942
+    #define LED_PIN       11
+    #define RELAY_PIN     4
+    #define METER_RX_PIN  7
+    #define METER_TX_PIN  6
+    #define BOARD_NTC_PIN 3
+    #define BUTTON_PIN    1
+    #define MODEL_NAME "Shelly 1PM Gen4"
+    #include "SensorBL0942.h"
+#endif
+
 
 extern Logger logger;
 extern Settings settings;
@@ -76,6 +84,7 @@ extern WiFiManager wifi;
 extern DataCollector telemetryCollector;
 
 extern PowerSensor powerSensor;
+extern TempSensor tempSensor;
 extern LED led;
 extern Relay relay;
 extern Button button;

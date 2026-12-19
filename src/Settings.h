@@ -1,7 +1,7 @@
 #pragma once
 
 #include "SettingsBase.h"
-#include "WiFi.h"
+#include "WiFiManager.h"
 #include "InfluxDBCollector.h"
 #include "PowerSensor.h"
 
@@ -12,16 +12,13 @@ struct SettingsData {
     PowerSensorSettings sensor;
 };
 
-struct Empty {};
-
-class Settings: public SettingsBase<SettingsData, Empty> {
+class Settings: public SettingsBase<SettingsData> {
     public:
         Settings();
         SettingsData* getSettings();
 
     protected:
         void initializeSettings();
-        Empty* getRTCSettings();
 
     private:
         SettingsData settingsData;

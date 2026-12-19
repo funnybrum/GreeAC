@@ -2,5 +2,6 @@
 .piolibdeps
 .travis.yml
 lib/esp8266-base
+lib/ESP32Base
 .vscode/*
 .pio/*

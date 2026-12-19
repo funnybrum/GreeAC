@@ -1,8 +1,10 @@
 #include "PowerMonitor.h"
+#include <driver/gpio.h>
 
 void LED::begin() {
     pinMode(LED_PIN, OUTPUT);
-    analogWrite(LED_PIN, 1023);
+    digitalWrite(LED_PIN, HIGH);
+    gpio_hold_dis(static_cast<gpio_num_t>(LED_PIN));
 
 #ifdef LED2_PIN
     pinMode(LED2_PIN, OUTPUT);
@@ -12,16 +14,16 @@ void LED::begin() {
 
 void LED::loop() {
     if (wifi.isInAPMode()) {
-        analogWrite(LED_PIN, 0);
+        digitalWrite(LED_PIN, LOW);
     } else {
-        analogWrite(LED_PIN, 1023);
+        digitalWrite(LED_PIN, HIGH);
     }
 }
 
 void LED::blink() {
-    analogWrite(LED_PIN, 0);
+    digitalWrite(LED_PIN, LOW);
     delay(200);
-    analogWrite(LED_PIN, 1023);
+    digitalWrite(LED_PIN, HIGH);
 }
 
 void LED::blink2() {
