@@ -12,7 +12,7 @@ Power correction coefficient:<br>
 Voltage correction coefficient:<br>
 <input type="text" name="vcoef" value="%f"><br>
 <small><em>1.00 for no correction, [0.8, 1.2]</em></small><br><br>
-Voltage correction coefficient:<br>
+Current correction coefficient:<br>
 <input type="text" name="ccoef" value="%f"><br>
 <small><em>1.00 for no correction, [0.8, 1.2]</em></small><br><br>
 </fieldset>
