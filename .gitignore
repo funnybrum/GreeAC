@@ -4,4 +4,5 @@
 lib/esp8266-base
 lib/ESP32Base
 .vscode/*
+!.vscode/tasks.json
 .pio/*
