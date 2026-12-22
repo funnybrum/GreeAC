@@ -76,33 +76,35 @@ void PowerSensor::processPacket() {
                 if (bitRead(data[20], 4) || (bitRead(data[20], 5) && bitRead(data[20], 6))) {
                     // read the power
                     if ((data[0] & 0xF0) == 0xF0 && bitRead(data[0], 1)) {
-                        power = 0;
+                        rawPower = 0;
                     } else {
-                        power = GET_COEF_P / GET_CYCLE_P;
+                        rawPower = GET_COEF_P / GET_CYCLE_P;
                     }
 
                     // A bit of optimization for better detection of no load.
                     // Power being <=2W is considered as no load.
-                    if (power <= 2) {
-                        power = 0;
+                    if (rawPower <= 2) {
+                        rawPower = 0;
                     }
                 }
                 
                 if (bitRead(data[20], 5)) {
                     // read the current
-                    if (power == 0) {
-                        current = 0;
+                    if (rawPower == 0) {
+                        rawCurrent = 0;
                     } else {
                         // Convert from A to mA. Otherwise we lookse precision
                         // due to rounding errors.
-                        current = 1000 * GET_COEF_C / GET_CYCLE_C;
+                        rawCurrent = 1000 * GET_COEF_C / GET_CYCLE_C;
                     }
                 }
 
                 if (bitRead(data[20], 6)) {
                     // read the voltage
-                    voltage = GET_COEF_V / GET_CYCLE_V;
+                    rawVoltage = GET_COEF_V / GET_CYCLE_V;
                 }
+
+                addSample(rawVoltage, rawCurrent, rawPower);
             }
         }
     }

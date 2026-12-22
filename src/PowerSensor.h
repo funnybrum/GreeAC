@@ -40,9 +40,23 @@ class PowerSensorBase {
         void get_config_page(char* buffer);
         void parse_config_params(WebServerBase* webServer);
     protected:
-        long voltage;
-        long current;
-        long power;
+        static const uint8_t SAMPLE_COUNT = 4;
+
+        struct Sample {
+            long voltage;
+            long current;
+            long power;
+        };
+
+        Sample samples[SAMPLE_COUNT];
+        uint8_t sampleCount = 0;
+        uint8_t sampleIndex = 0;
+
+        long voltage = 0;
+        long current = 0;
+        long power = 0;
+
+        void addSample(long sampleVoltage, long sampleCurrent, long samplePower);
 };
 
 #endif

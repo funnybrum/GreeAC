@@ -3,6 +3,27 @@
 void PowerSensorBase::begin() {
 }
 
+void PowerSensorBase::addSample(long sampleVoltage, long sampleCurrent, long samplePower) {
+    samples[sampleIndex] = {sampleVoltage, sampleCurrent, samplePower};
+    sampleIndex = (sampleIndex + 1) % SAMPLE_COUNT;
+    if (sampleCount < SAMPLE_COUNT) {
+        sampleCount++;
+    }
+
+    long voltageSum = 0;
+    long currentSum = 0;
+    long powerSum = 0;
+    for (uint8_t i = 0; i < sampleCount; i++) {
+        voltageSum += samples[i].voltage;
+        currentSum += samples[i].current;
+        powerSum += samples[i].power;
+    }
+
+    voltage = voltageSum / sampleCount;
+    current = currentSum / sampleCount;
+    power = powerSum / sampleCount;
+}
+
 float PowerSensorBase::getPower_W() {
     return (float)power * settings.getSettings()->sensor.powerCoef;
 }

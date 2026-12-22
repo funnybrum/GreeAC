@@ -12,9 +12,8 @@ class PowerSensor : public PowerSensorBase {
         float getPower_W() override;
 
     private:
-        bool readMeasurements();
+        void readMeasurements();
 
         uint32_t lastRequest = 0;
-        uint32_t lastReading = 0;
         float energyWh = 0.0f;
 };

@@ -9,8 +9,6 @@ constexpr uint8_t WRITE_COMMAND = 0xa8;
 constexpr uint8_t PACKET_HEADER = 0x55;
 constexpr uint8_t READ_PACKET[] = {READ_COMMAND, 0xaa};
 constexpr size_t PACKET_SIZE = 23;
-constexpr uint32_t POLL_INTERVAL_MS = 1000;
-constexpr uint32_t READING_TIMEOUT_MS = 2000;
 
 // Shelly 1PM Gen4 voltage divider and assumed current shunt.
 constexpr float VOLTAGE_DIVIDER_HIGH_OHMS = 1400000.0f;
@@ -50,22 +48,14 @@ void PowerSensor::begin() {
     writeRegister(WRITE_PROTECT_REGISTER, 0x55);
     writeRegister(MODE_REGISTER, MODE_50_HZ);
     writeRegister(WRITE_PROTECT_REGISTER, 0x00);
-    lastRequest = millis() - POLL_INTERVAL_MS;
+    lastRequest = 0;
 }
 
 void PowerSensor::loop() {
     const uint32_t now = millis();
-    if (readMeasurements()) {
-        lastReading = now;
-    }
+    readMeasurements();
 
-    if (now - lastReading >= READING_TIMEOUT_MS) {
-        voltage = 0;
-        current = 0;
-        power = 0;
-    }
-
-    if (now - lastRequest >= POLL_INTERVAL_MS) {
+    if (now - lastRequest >= 500) {
         // Discard any partial reply before starting the next request.
         while (Serial1.available()) {
             Serial1.read();
@@ -75,7 +65,7 @@ void PowerSensor::loop() {
     }
 }
 
-bool PowerSensor::readMeasurements() {
+void PowerSensor::readMeasurements() {
     uint8_t packet[PACKET_SIZE];
     while (Serial1.available() >= PACKET_SIZE) {
         if (Serial1.peek() != PACKET_HEADER) {
@@ -83,7 +73,8 @@ bool PowerSensor::readMeasurements() {
             continue;
         }
         if (Serial1.read(packet, sizeof(packet)) != sizeof(packet)) {
-            return false;
+            logger.log("BL0942 has no data");
+            return;
         }
 
         uint8_t checksum = READ_COMMAND;
@@ -98,13 +89,12 @@ bool PowerSensor::readMeasurements() {
         const int32_t rawPower = read24(packet + 10);
         const int32_t signedPower = rawPower & 0x800000 ? rawPower - 0x1000000 : rawPower;
         // Report load consumption independently of the meter's shunt orientation.
-        power = abs(signedPower) * 1000.0f / POWER_COUNTS_PER_WATT;
-        voltage = read24(packet + 4) * 1000.0f / VOLTAGE_COUNTS_PER_VOLT;
-        current = read24(packet + 1) * 1000.0f / CURRENT_COUNTS_PER_AMP;
+        const long samplePower = abs(signedPower) * 1000.0f / POWER_COUNTS_PER_WATT;
+        const long sampleVoltage = read24(packet + 4) * 1000.0f / VOLTAGE_COUNTS_PER_VOLT;
+        const long sampleCurrent = read24(packet + 1) * 1000.0f / CURRENT_COUNTS_PER_AMP;
+        addSample(sampleVoltage, sampleCurrent, samplePower);
         energyWh = read24(packet + 13) * 1000.0 * ENERGY_PER_PULSE_KWH;
-        return true;
     }
-    return false;
 }
 
 float PowerSensor::getEnergy_Wh() const {

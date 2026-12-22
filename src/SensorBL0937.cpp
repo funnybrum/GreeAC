@@ -20,9 +20,10 @@ void PowerSensor::begin() {
 
 void PowerSensor::loop() {
     if (millis() - lastSwitch > 1000) {
-        power = bl0937.getActivePower();
-        voltage = bl0937.getVoltage();
-        current = bl0937.getCurrent() * 1000;
+        const long samplePower = bl0937.getActivePower();
+        const long sampleVoltage = bl0937.getVoltage();
+        const long sampleCurrent = bl0937.getCurrent() * 1000;
+        addSample(sampleVoltage, sampleCurrent, samplePower);
         lastSwitch = millis();
     }
 }

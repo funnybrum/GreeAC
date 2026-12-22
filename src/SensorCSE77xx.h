@@ -24,6 +24,9 @@ class PowerSensor : public PowerSensorBase {
 
         uint8_t data[24];
         int pos = 0;
+        long rawVoltage = 0;
+        long rawCurrent = 0;
+        long rawPower = 0;
 };
 
 #endif
