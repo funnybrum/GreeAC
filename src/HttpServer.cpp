@@ -34,7 +34,8 @@ void HttpServer::handle_get() {
         powerSensor.getPower_W(),
         powerSensor.getPowerFactor(),
         powerSensor.getEnergy_Wh(),
-        tempSensor.getBoardTemperature_C());
+        tempSensor.getBoardTemperature_C(),
+        relay.isOn() ? "on" : "off");
     server->send(200, "application/json", response);
 }
 

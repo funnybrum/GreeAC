@@ -21,8 +21,10 @@ void Relay::on(uint16_t durationSeconds) {
         durationSeconds = 0;
     }
     digitalWrite(RELAY_PIN, HIGH);
+    outputOn = true;
 }
 
 void Relay::off() {
     digitalWrite(RELAY_PIN, LOW);
+    outputOn = false;
 }

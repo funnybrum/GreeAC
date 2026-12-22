@@ -9,7 +9,6 @@
 #define DEFAULT_RELAY_STATE on
 // #define DEFAULT_RELAY_STATE off
 
-#define AUTO_OFF_MIN_POWER_W 55.0f
 #define AUTO_OFF_MAX_POWER_W 80.0f
 #define AUTO_OFF_TIMEOUT_MS (3600UL * 1000)
 

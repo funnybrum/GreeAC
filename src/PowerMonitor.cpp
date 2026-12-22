@@ -41,10 +41,10 @@ void loop() {
 
     powerSensor.loop();
     tempSensor.loop();
-    autoOff.loop();
     led.loop();
     relay.loop();
     button.loop();
+    autoOff.loop();
 
     delay(100);
 }

@@ -8,10 +8,12 @@ class Relay {
         void begin();
         void loop();
         void off();
+        bool isOn() const { return outputOn; }
         // durationSeconds = 0 - indefinite, != 0 - keep the relay ON only for the specified seconds
         void on(uint16_t durationSeconds);
     private:
         uint32_t turnOffAt = 0;
+        bool outputOn = false;
 };
 
 #endif

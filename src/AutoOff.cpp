@@ -2,19 +2,22 @@
 #include "AutoOff.h"
 
 void AutoOff::begin() {
-    lastPowerOutOfRange = millis();
+    lowPowerTimerActive = false;
 }
 
 void AutoOff::loop() {
-    uint32_t now = millis();
-    float power_W = powerSensor.getPower_W();
+    const bool belowLimit = powerSensor.getPower_W() < AUTO_OFF_MAX_POWER_W;
+    if (!relay.isOn() || !belowLimit) {
+        lowPowerTimerActive = false;
+        return;
+    }
 
-    if (power_W >= AUTO_OFF_MIN_POWER_W && power_W <= AUTO_OFF_MAX_POWER_W) {
-        if (now - lastPowerOutOfRange > AUTO_OFF_TIMEOUT_MS) {
-            relay.off();
-            lastPowerOutOfRange = now;
-        }
-    } else {
-        lastPowerOutOfRange = now;
+    const uint32_t now = millis();
+    if (!lowPowerTimerActive) {
+        lowPowerSince = now;
+        lowPowerTimerActive = true;
+    } else if (now - lowPowerSince > AUTO_OFF_TIMEOUT_MS) {
+        relay.off();
+        lowPowerTimerActive = false;
     }
 }

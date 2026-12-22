@@ -62,7 +62,7 @@ There are several log messages produced by the firmware. In order to access them
 Once flashed the microcontroller will start a web server with the following endpoints
  * http://{ip_addr}/ -> redirect to http://{ip_addr}/settings
  * http://{ip_addr}/settings -> Configuration page.
- * http://{ip_addr}/get -> A GET request will return JSON document with power, current, voltage and power factor. On the Shelly it also returns `energy_kwh`, `frequency_hz` and `board_temperature_c`.
+ * http://{ip_addr}/get -> Returns power, current, voltage, power factor, energy, board temperature and `load`. The `load` field reports the relay output as `"on"` or `"off"` and defaults to `"off"` if the state is unknown.
  * http://{ip_addr}/on -> Turn on the power to the connected device.
  * http://{ip_addr}/off -> Turn of the power to the connected device.
  * http://{ip_addr}/reboot -> Reboots the microcontroller.

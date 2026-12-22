@@ -8,7 +8,8 @@ class AutoOff {
         void begin();
         void loop();
     private:
-        uint32_t lastPowerOutOfRange = 0;
+        uint32_t lowPowerSince = 0;
+        bool lowPowerTimerActive = false;
 };
 
 #endif
