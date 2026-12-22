@@ -63,7 +63,6 @@ void PowerSensor::loop() {
         voltage = 0;
         current = 0;
         power = 0;
-        linePeriod = 0;
     }
 
     if (now - lastRequest >= POLL_INTERVAL_MS) {
@@ -99,22 +98,26 @@ bool PowerSensor::readMeasurements() {
         const int32_t rawPower = read24(packet + 10);
         const int32_t signedPower = rawPower & 0x800000 ? rawPower - 0x1000000 : rawPower;
         // Report load consumption independently of the meter's shunt orientation.
-        power = abs(signedPower) / POWER_COUNTS_PER_WATT;
-        voltage = read24(packet + 4) / VOLTAGE_COUNTS_PER_VOLT;
+        power = abs(signedPower) * 1000.0f / POWER_COUNTS_PER_WATT;
+        voltage = read24(packet + 4) * 1000.0f / VOLTAGE_COUNTS_PER_VOLT;
         current = read24(packet + 1) * 1000.0f / CURRENT_COUNTS_PER_AMP;
-        energyKWh = read24(packet + 13) * ENERGY_PER_PULSE_KWH;
-        linePeriod = packet[16] | (uint16_t(packet[17]) << 8);
+        energyWh = read24(packet + 13) * 1000.0 * ENERGY_PER_PULSE_KWH;
         return true;
     }
     return false;
 }
 
-float PowerSensor::getEnergy_kWh() const {
-    return energyKWh * settings.getSettings()->sensor.powerCoef;
+float PowerSensor::getEnergy_Wh() const {
+    return energyWh * settings.getSettings()->sensor.powerCoef;
 }
 
-float PowerSensor::getFrequency_Hz() const {
-    return linePeriod ? 1000000.0f / linePeriod : 0.0f;
+float PowerSensor::getVoltage_V() {
+    return (float)voltage * settings.getSettings()->sensor.voltageCoef / 1000.0;
 }
+
+float PowerSensor::getPower_W() {
+    return (float)power * settings.getSettings()->sensor.powerCoef / 1000.0;
+}
+
 
 #endif

@@ -25,11 +25,16 @@ void HttpServer::handle_root() {
 
 void HttpServer::handle_get() {
     char response[384];
-    snprintf(response, sizeof(response), GET_JSON,
-             powerSensor.getVoltage_V(), powerSensor.getCurrent_A(),
-             powerSensor.getPower_W(), powerSensor.getPowerFactor(),
-             powerSensor.getEnergy_kWh(), powerSensor.getFrequency_Hz(),
-             tempSensor.getBoardTemperature_C());
+    snprintf(
+        response,
+        sizeof(response),
+        GET_JSON,
+        powerSensor.getVoltage_V(),
+        powerSensor.getCurrent_A(),
+        powerSensor.getPower_W(),
+        powerSensor.getPowerFactor(),
+        powerSensor.getEnergy_Wh(),
+        tempSensor.getBoardTemperature_C());
     server->send(200, "application/json", response);
 }
 

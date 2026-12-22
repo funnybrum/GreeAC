@@ -7,14 +7,14 @@ class PowerSensor : public PowerSensorBase {
         void begin();
         void loop();
 
-        float getEnergy_kWh() const;
-        float getFrequency_Hz() const;
+        float getEnergy_Wh() const;
+        float getVoltage_V() override;
+        float getPower_W() override;
 
     private:
         bool readMeasurements();
 
         uint32_t lastRequest = 0;
         uint32_t lastReading = 0;
-        float energyKWh = 0.0f;
-        uint16_t linePeriod = 0;
+        float energyWh = 0.0f;
 };

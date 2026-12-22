@@ -32,8 +32,8 @@ class PowerSensorBase {
         virtual void begin();
         virtual void loop() = 0;
 
-        float getPower_W();
-        float getVoltage_V();
+        virtual float getPower_W();
+        virtual float getVoltage_V();
         float getCurrent_A();
         float getPowerFactor();
 
