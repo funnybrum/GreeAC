@@ -46,7 +46,7 @@ The relay turns on at startup. Use `/on` to restore mains power and `/off` to cu
 | --- | --- |
 | `power` | `on`, `off` |
 | `mode` | `auto`, `cool`, `dry`, `fan`, `heat` |
-| `setpoint` | Target temperature in whole degrees Celsius. Writes accept `16`–`30`. |
+| `setpoint` | Target temperature in whole degrees Celsius. The controller accepts `8`–`30`. |
 | `fan` | `auto`, `low`, `medium-low`, `medium`, `medium-high`, `high` |
 | `horizontal_vane` | `0` default, `1` full swing, `2` left, `3` center-left, `4` center, `5` center-right, `6` right |
 | `vertical_vane` | `0` default, `1` full swing, `2`–`6` fixed positions from top to bottom, `7`–`11` regional swing from top to bottom |
@@ -60,6 +60,8 @@ All six fields are always present. An unavailable reading is JSON `null`, includ
 The HTTP server skips query segments without an equals sign. Use `fan=` to send an explicit empty value, which returns `400`.
 
 Include `power=on` to also switch on AC operating power. The controller sends queued fields together once the relay reports at least 11 whole seconds on and the Gree session is ready. If several accepted requests update the same field before the send, the latest value wins.
+
+For setpoints below 16 °C, check `ac.setpoint` after a poll to see whether the AC applied the requested value.
 
 ```sh
 device=http://workshop-ac

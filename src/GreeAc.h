@@ -36,7 +36,7 @@ class GreeAc {
         static const char* modeToString(Mode mode);
         static std::optional<Mode> modeFromString(std::string_view name);
         static const char* fanToString(FanSpeed speed);
-        static constexpr int minSetpointC = 16;
+        static constexpr int minSetpointC = 8;
         static constexpr int maxSetpointC = 30;
 
         std::optional<Power> getPower() const { return current.power; }
