@@ -2,8 +2,10 @@
 #include "GreeAc.h"
 
 #include <cJSON.h>
+#include <mbedtls/aes.h>
 #include <mbedtls/base64.h>
 #include <mbedtls/gcm.h>
+#include <algorithm>
 #include <cstring>
 #include <memory>
 
@@ -12,6 +14,7 @@ namespace {
 // Values specified for this installation in the Gree Airy 18 LAN profile.
 const IPAddress moduleAddress(192, 168, 1, 215);
 constexpr uint16_t modulePort = 7000;
+constexpr unsigned char discoveryKeyV1[] = "a3K8Bx%2r8Y7#xDh";
 constexpr unsigned char bootstrapKey[] = "{yxAHAY_Lm6pbC/<";
 constexpr unsigned char nonce[] = {0x54, 0x40, 0x78, 0x44, 0x49, 0x67, 0x5a, 0x51, 0x6c, 0x5e, 0x63, 0x13};
 constexpr unsigned char additionalData[] = "qualcomm-test";
@@ -30,6 +33,48 @@ Json parseObject(const char* text, size_t length) {
         object.reset();
     }
     return object;
+}
+
+Json decryptDiscoveryV1(const cJSON* envelope) {
+    Json empty(nullptr, cJSON_Delete);
+    const char* encoded = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(envelope, "pack"));
+    if (!encoded) {
+        return empty;
+    }
+
+    constexpr size_t blockSize = 16;
+    unsigned char ciphertext[maxPlaintextSize];
+    size_t size = 0;
+    if (mbedtls_base64_decode(ciphertext, sizeof(ciphertext), &size,
+                             reinterpret_cast<const unsigned char*>(encoded), strlen(encoded)) != 0 ||
+        size == 0 || size % blockSize != 0) {
+        return empty;
+    }
+
+    unsigned char plaintext[maxPlaintextSize + 1];
+    mbedtls_aes_context context;
+    mbedtls_aes_init(&context);
+    int result = mbedtls_aes_setkey_dec(&context, discoveryKeyV1, 128);
+    for (size_t offset = 0; result == 0 && offset < size; offset += blockSize) {
+        result = mbedtls_aes_crypt_ecb(&context, MBEDTLS_AES_DECRYPT, ciphertext + offset, plaintext + offset);
+    }
+    mbedtls_aes_free(&context);
+    if (result != 0) {
+        return empty;
+    }
+
+    const unsigned char padding = plaintext[size - 1];
+    if (padding == 0 || padding > blockSize ||
+        !std::all_of(plaintext + size - padding, plaintext + size,
+                     [padding](unsigned char value) { return value == padding; })) {
+        return empty;
+    }
+    const size_t length = size - padding;
+    if (memchr(plaintext, '\0', length)) {
+        return empty;
+    }
+    plaintext[length] = '\0';
+    return parseObject(reinterpret_cast<const char*>(plaintext), length);
 }
 
 Json decryptReply(const cJSON* envelope, const unsigned char* key) {
@@ -208,7 +253,10 @@ void GreeAc::receive(uint32_t now) {
     packet[packetSize] = '\0';
     const Json envelope = parseObject(packet, packetSize);
     const unsigned char* key = pendingReply == Reply::Status ? deviceKey.data() : bootstrapKey;
-    const Json payload = decryptReply(envelope.get(), key);
+    // Stock modules can send V1 discovery replies even when binding and status use V2.
+    const bool discoveryV1 = pendingReply == Reply::Discovery &&
+        !cJSON_GetObjectItemCaseSensitive(envelope.get(), "tag");
+    const Json payload = discoveryV1 ? decryptDiscoveryV1(envelope.get()) : decryptReply(envelope.get(), key);
     if (!payload) {
         return;
     }
