@@ -12,7 +12,7 @@ PowerSensor powerSensor = PowerSensor();
 TempSensor tempSensor = TempSensor();
 Relay relay = Relay();
 GreeAc ac(relay, logger);
-HttpServer httpServer(&logger, &settings.getSettings()->network, ac);
+HttpServer httpServer(&logger, &settings.getSettings()->network);
 LED led = LED();
 AutoOff autoOff = AutoOff();
 

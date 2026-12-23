@@ -16,6 +16,7 @@
 #include "PowerSensor.h"
 #include "TempSensor.h"
 #include "DataCollector.h"
+#include "GreeAc.h"
 #include "Settings.h"
 
 #define LED_PIN       11
@@ -34,5 +35,6 @@ extern PowerSensor powerSensor;
 extern TempSensor tempSensor;
 extern LED led;
 extern Relay relay;
+extern GreeAc ac;
 
 #endif

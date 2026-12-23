@@ -6,38 +6,110 @@
 char buffer[4096];
 
 namespace {
-const char* jsonName(std::optional<GreeAc::Power> power) {
-    if (!power) {
+template <typename Enum>
+std::optional<Enum> parseName(const String& name, Enum first, Enum last, const char* (*nameOf)(Enum)) {
+    for (int code = static_cast<int>(first); code <= static_cast<int>(last); ++code) {
+        const auto value = static_cast<Enum>(code);
+        if (name == String(nameOf(value))) {
+            return value;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<int> parseNumber(const String& text, int min, int max) {
+    if (text.length() == 0 || text.length() > 2) {
+        return std::nullopt;
+    }
+    int number = 0;
+    for (size_t i = 0; i < text.length(); ++i) {
+        const char digit = text[i];
+        if (digit < '0' || digit > '9') {
+            return std::nullopt;
+        }
+        number = number * 10 + digit - '0';
+    }
+    return number >= min && number <= max ? std::optional<int>(number) : std::nullopt;
+}
+
+template <typename Enum>
+std::optional<Enum> parsePosition(const String& text, Enum last) {
+    if (const auto position = parseNumber(text, 0, static_cast<int>(last))) {
+        return static_cast<Enum>(*position);
+    }
+    return std::nullopt;
+}
+
+template <typename T>
+bool readField(std::optional<T>& field, std::optional<T> value) {
+    if (field || !value) {
+        return false;
+    }
+    field = value;
+    return true;
+}
+
+struct AcSettings {
+    std::optional<GreeAc::Power> power;
+    std::optional<GreeAc::Mode> mode;
+    std::optional<int> setpoint;
+    std::optional<GreeAc::FanSpeed> fan;
+    std::optional<GreeAc::HorizontalVane> horizontalVane;
+    std::optional<GreeAc::VerticalVane> verticalVane;
+
+    bool read(const String& key, const String& value) {
+        using Power = GreeAc::Power;
+        using Fan = GreeAc::FanSpeed;
+        if (key == String("power")) {
+            return readField(power, parseName(value, Power::Off, Power::On, GreeAc::powerToString));
+        }
+        if (key == String("mode")) {
+            return readField(mode, GreeAc::modeFromString({value.c_str(), value.length()}));
+        }
+        if (key == String("setpoint")) {
+            return readField(setpoint, parseNumber(value, GreeAc::minSetpointC, GreeAc::maxSetpointC));
+        }
+        if (key == String("fan")) {
+            return readField(fan, parseName(value, Fan::Auto, Fan::High, GreeAc::fanToString));
+        }
+        if (key == String("horizontal_vane")) {
+            return readField(horizontalVane, parsePosition(value, GreeAc::HorizontalVane::Right));
+        }
+        if (key == String("vertical_vane")) {
+            return readField(verticalVane, parsePosition(value, GreeAc::VerticalVane::BottomSwing));
+        }
+        return false;
+    }
+
+    void apply() const {
+        if (power) ac.setPower(*power);
+        if (mode) ac.setMode(*mode);
+        if (setpoint) ac.setSetpointC(*setpoint);
+        if (fan) ac.setFan(*fan);
+        if (horizontalVane) ac.setHorizontalVane(*horizontalVane);
+        if (verticalVane) ac.setVerticalVane(*verticalVane);
+    }
+};
+
+std::optional<AcSettings> parseAcSettings(const WebServer& request) {
+    const int count = request.args();
+    AcSettings settings;
+    for (int i = 0; i < count; ++i) {
+        if (!settings.read(request.argName(i), request.arg(i))) {
+            return std::nullopt;
+        }
+    }
+    return settings;
+}
+
+template <typename Enum, std::size_t N>
+const char* jsonName(std::optional<Enum> value, const char* (*nameOf)(Enum), char (&text)[N]) {
+    const char* name = value ? nameOf(*value) : nullptr;
+    if (!name) {
         return "null";
     }
-    return *power == GreeAc::Power::On ? "\"on\"" : "\"off\"";
-}
-
-const char* jsonName(std::optional<GreeAc::Mode> mode) {
-    if (mode) {
-        switch (*mode) {
-            case GreeAc::Mode::Auto: return "\"auto\"";
-            case GreeAc::Mode::Cool: return "\"cool\"";
-            case GreeAc::Mode::Dry: return "\"dry\"";
-            case GreeAc::Mode::FanOnly: return "\"fan\"";
-            case GreeAc::Mode::Heat: return "\"heat\"";
-        }
-    }
-    return "null";
-}
-
-const char* jsonName(std::optional<GreeAc::FanSpeed> speed) {
-    if (speed) {
-        switch (*speed) {
-            case GreeAc::FanSpeed::Auto: return "\"auto\"";
-            case GreeAc::FanSpeed::Low: return "\"low\"";
-            case GreeAc::FanSpeed::MediumLow: return "\"medium-low\"";
-            case GreeAc::FanSpeed::Medium: return "\"medium\"";
-            case GreeAc::FanSpeed::MediumHigh: return "\"medium-high\"";
-            case GreeAc::FanSpeed::High: return "\"high\"";
-        }
-    }
-    return "null";
+    snprintf(text, sizeof(text), "\"%s\"", name);
+    return text;
 }
 
 template <typename T>
@@ -50,14 +122,15 @@ const char* jsonNumber(std::optional<T> value, char (&number)[16]) {
 }
 }
 
-HttpServer::HttpServer(Logger* logger, NetworkSettings* networkSettings, const GreeAc& ac)
-    :WebServerBase(networkSettings, logger), ac(ac) {
+HttpServer::HttpServer(Logger* logger, NetworkSettings* networkSettings)
+    :WebServerBase(networkSettings, logger) {
 }
 
 void HttpServer::registerHandlers() {
     server->on("/", std::bind(&HttpServer::handle_root, this));
     server->on("/settings", std::bind(&HttpServer::handle_settings, this));
     server->on("/get", std::bind(&HttpServer::handle_get, this));
+    server->on("/set", HTTP_GET, std::bind(&HttpServer::handle_set, this));
 
     server->on("/on", std::bind(&HttpServer::handle_on, this));
     server->on("/off", std::bind(&HttpServer::handle_off, this));
@@ -71,7 +144,10 @@ void HttpServer::handle_root() {
 
 void HttpServer::handle_get() {
     char response[512];
+    char power[8];
+    char mode[8];
     char setpoint[16];
+    char fan[16];
     char horizontalVane[16];
     char verticalVane[16];
     snprintf(
@@ -85,13 +161,27 @@ void HttpServer::handle_get() {
         powerSensor.getEnergy_Wh(),
         tempSensor.getBoardTemperature_C(),
         relay.isOn() ? "on" : "off",
-        jsonName(ac.getPower()),
-        jsonName(ac.getMode()),
+        jsonName(ac.getPower(), GreeAc::powerToString, power),
+        jsonName(ac.getMode(), GreeAc::modeToString, mode),
         jsonNumber(ac.getSetpointC(), setpoint),
-        jsonName(ac.getFan()),
+        jsonName(ac.getFan(), GreeAc::fanToString, fan),
         jsonNumber(ac.getHorizontalVane(), horizontalVane),
         jsonNumber(ac.getVerticalVane(), verticalVane));
     server->send(200, "application/json", response);
+}
+
+void HttpServer::handle_set() {
+    server->sendHeader("Cache-Control", "no-store");
+    const auto settings = parseAcSettings(*server);
+    if (!settings) {
+        server->send(400);
+        return;
+    }
+    if (server->args() > 0) {
+        relay.on();
+        settings->apply();
+    }
+    server->send(202);
 }
 
 void HttpServer::handle_settings() {

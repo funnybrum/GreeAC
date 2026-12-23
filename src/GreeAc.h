@@ -3,6 +3,7 @@
 #include <WiFiUdp.h>
 #include <array>
 #include <optional>
+#include <string_view>
 
 class Logger;
 class Relay;
@@ -25,16 +26,28 @@ class GreeAc {
 
         GreeAc(const Relay& relay, Logger& logger);
         void loop();
+        void setPower(Power power);
+        void setMode(Mode mode);
+        void setSetpointC(int setpoint);
+        void setFan(FanSpeed speed);
+        void setHorizontalVane(HorizontalVane position);
+        void setVerticalVane(VerticalVane position);
+        static const char* powerToString(Power power);
+        static const char* modeToString(Mode mode);
+        static std::optional<Mode> modeFromString(std::string_view name);
+        static const char* fanToString(FanSpeed speed);
+        static constexpr int minSetpointC = 16;
+        static constexpr int maxSetpointC = 30;
 
-        std::optional<Power> getPower() const { return state.power; }
-        std::optional<Mode> getMode() const { return state.mode; }
-        std::optional<int> getSetpointC() const { return state.setpointC; }
-        std::optional<FanSpeed> getFan() const { return state.fan; }
-        std::optional<HorizontalVane> getHorizontalVane() const { return state.horizontalVane; }
-        std::optional<VerticalVane> getVerticalVane() const { return state.verticalVane; }
+        std::optional<Power> getPower() const { return current.power; }
+        std::optional<Mode> getMode() const { return current.mode; }
+        std::optional<int> getSetpointC() const { return current.setpointC; }
+        std::optional<FanSpeed> getFan() const { return current.fan; }
+        std::optional<HorizontalVane> getHorizontalVane() const { return current.horizontalVane; }
+        std::optional<VerticalVane> getVerticalVane() const { return current.verticalVane; }
 
     private:
-        enum class Reply { None, Discovery, Bind, Status };
+        enum class Command { None, Discover, Bind, PollStatus, Set };
 
         struct State {
             std::optional<Power> power;
@@ -45,21 +58,25 @@ class GreeAc {
             std::optional<VerticalVane> verticalVane;
         };
 
-        void request(Reply reply, uint32_t now);
+        void sendCommand(Command command, uint32_t now);
+        bool sendSettings();
         void receive(uint32_t now);
         bool readStatus(const cJSON* payload);
         void resetSession();
         void failPoll(const char* reason);
+        void failSet(const char* reason);
 
         const Relay& relay;
         Logger& logger;
         WiFiUDP udp;
-        State state;
+        State current;
+        State pending;
+        bool updatePending = false;
         char moduleMac[13]{};
         std::array<unsigned char, 16> deviceKey{};
         bool bound = false;
         bool hasPolled = false;
         uint32_t pollAt = 0;
-        uint32_t requestAt = 0;
-        Reply pendingReply = Reply::None;
+        uint32_t commandSentAt = 0;
+        Command activeCommand = Command::None;
 };

@@ -25,6 +25,19 @@ constexpr long startupSeconds = 10;
 constexpr size_t maxPacketSize = 1024;
 constexpr size_t maxPlaintextSize = 768;
 
+struct ModeName {
+    const char* name;
+    GreeAc::Mode mode;
+};
+
+constexpr ModeName modeNames[] = {
+    {"auto", GreeAc::Mode::Auto},
+    {"cool", GreeAc::Mode::Cool},
+    {"dry", GreeAc::Mode::Dry},
+    {"fan", GreeAc::Mode::FanOnly},
+    {"heat", GreeAc::Mode::Heat},
+};
+
 using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 
 Json parseObject(const char* text, size_t length) {
@@ -180,8 +193,100 @@ std::optional<Enum> decodeEnum(int value, Enum first, Enum last) {
 GreeAc::GreeAc(const Relay& relay, Logger& logger) : relay(relay), logger(logger) {
 }
 
+const char* GreeAc::powerToString(Power power) {
+    switch (power) {
+        case Power::Off: return "off";
+        case Power::On: return "on";
+    }
+    return nullptr;
+}
+
+const char* GreeAc::modeToString(Mode mode) {
+    for (const auto& entry : modeNames) {
+        if (entry.mode == mode) {
+            return entry.name;
+        }
+    }
+    return nullptr;
+}
+
+std::optional<GreeAc::Mode> GreeAc::modeFromString(std::string_view name) {
+    for (const auto& entry : modeNames) {
+        if (entry.name == name) {
+            return entry.mode;
+        }
+    }
+    return std::nullopt;
+}
+
+const char* GreeAc::fanToString(FanSpeed speed) {
+    switch (speed) {
+        case FanSpeed::Auto: return "auto";
+        case FanSpeed::Low: return "low";
+        case FanSpeed::MediumLow: return "medium-low";
+        case FanSpeed::Medium: return "medium";
+        case FanSpeed::MediumHigh: return "medium-high";
+        case FanSpeed::High: return "high";
+    }
+    return nullptr;
+}
+
+void GreeAc::setPower(Power power) {
+    if (const char* name = powerToString(power)) {
+        pending.power = power;
+        updatePending = true;
+        logger.log("Setting AC power to %s", name);
+    }
+}
+
+void GreeAc::setMode(Mode mode) {
+    if (const char* name = modeToString(mode)) {
+        pending.mode = mode;
+        updatePending = true;
+        logger.log("Setting mode to %s", name);
+    }
+}
+
+void GreeAc::setSetpointC(int setpoint) {
+    if (setpoint >= minSetpointC && setpoint <= maxSetpointC) {
+        pending.setpointC = setpoint;
+        updatePending = true;
+        logger.log("Setting target temperature to %d C", setpoint);
+    }
+}
+
+void GreeAc::setFan(FanSpeed speed) {
+    if (const char* name = fanToString(speed)) {
+        pending.fan = speed;
+        updatePending = true;
+        logger.log("Setting fan speed to %s", name);
+    }
+}
+
+void GreeAc::setHorizontalVane(HorizontalVane position) {
+    const int value = static_cast<int>(position);
+    if (decodeEnum(value, HorizontalVane::Default, HorizontalVane::Right)) {
+        pending.horizontalVane = position;
+        updatePending = true;
+        logger.log("Setting horizontal vane to %d", value);
+    }
+}
+
+void GreeAc::setVerticalVane(VerticalVane position) {
+    const int value = static_cast<int>(position);
+    if (decodeEnum(value, VerticalVane::Default, VerticalVane::BottomSwing)) {
+        pending.verticalVane = position;
+        updatePending = true;
+        logger.log("Setting vertical vane to %d", value);
+    }
+}
+
 void GreeAc::loop() {
     if (relay.getOnSeconds() <= startupSeconds) {
+        if (!relay.isOn()) {
+            pending = {};
+            updatePending = false;
+        }
         if (hasPolled) {
             resetSession();
             hasPolled = false;
@@ -190,15 +295,22 @@ void GreeAc::loop() {
     }
 
     const uint32_t now = millis();
-    if (pendingReply != Reply::None) {
+    if (activeCommand != Command::None) {
         receive(now);
-        if (pendingReply != Reply::None && now - requestAt >= replyTimeoutMs) {
-            failPoll("reply timed out");
+        if (activeCommand != Command::None && now - commandSentAt >= replyTimeoutMs) {
+            if (activeCommand == Command::Set) {
+                failSet("reply timed out");
+            } else {
+                failPoll("reply timed out");
+            }
         }
         return;
     }
 
     if (hasPolled && now - pollAt < pollIntervalMs) {
+        if (bound && updatePending) {
+            sendCommand(Command::Set, now);
+        }
         return;
     }
     hasPolled = true;
@@ -207,31 +319,74 @@ void GreeAc::loop() {
         failPoll("could not open UDP socket");
         return;
     }
-    request(bound ? Reply::Status : Reply::Discovery, now);
+    sendCommand(bound ? Command::PollStatus : Command::Discover, now);
 }
 
-void GreeAc::request(Reply reply, uint32_t now) {
+void GreeAc::sendCommand(Command command, uint32_t now) {
     bool sent = false;
     char payload[160];
-    if (reply == Reply::Discovery) {
+    if (command == Command::Discover) {
         constexpr char scan[] = R"({"t":"scan"})";
         sent = sendPacket(udp, scan, sizeof(scan) - 1);
-    } else if (reply == Reply::Bind) {
+    } else if (command == Command::Bind) {
         snprintf(payload, sizeof(payload), R"({"t":"bind","mac":"%s","uid":0})", moduleMac);
         sent = sendPacked(udp, moduleMac, payload, 1, bootstrapKey);
-    } else if (reply == Reply::Status) {
+    } else if (command == Command::PollStatus) {
         snprintf(payload, sizeof(payload),
             R"({"t":"status","mac":"%s","cols":["Pow","Mod","SetTem","WdSpd","SwingLfRig","SwUpDn"]})",
             moduleMac);
         sent = sendPacked(udp, moduleMac, payload, 0, deviceKey.data());
+    } else if (command == Command::Set) {
+        sent = sendSettings();
+        pending = {};
+        updatePending = false;
     }
 
     if (!sent) {
-        failPoll("could not send request");
+        if (command == Command::Set) {
+            failSet("could not send request");
+        } else {
+            failPoll("could not send request");
+        }
         return;
     }
-    pendingReply = reply;
-    requestAt = now;
+    activeCommand = command;
+    commandSentAt = now;
+}
+
+bool GreeAc::sendSettings() {
+    Json command(cJSON_CreateObject(), cJSON_Delete);
+    if (!cJSON_AddStringToObject(command.get(), "t", "cmd") ||
+        !cJSON_AddStringToObject(command.get(), "mac", moduleMac)) {
+        return false;
+    }
+    cJSON* options = cJSON_AddArrayToObject(command.get(), "opt");
+    cJSON* values = cJSON_AddArrayToObject(command.get(), "p");
+    if (!options || !values) {
+        return false;
+    }
+
+    const auto add = [options, values](const char* field, auto value) {
+        if (!value) {
+            return true;
+        }
+        Json option(cJSON_CreateString(field), cJSON_Delete);
+        Json number(cJSON_CreateNumber(static_cast<int>(*value)), cJSON_Delete);
+        if (!option || !number) {
+            return false;
+        }
+        cJSON_AddItemToArray(options, option.release());
+        cJSON_AddItemToArray(values, number.release());
+        return true;
+    };
+    const auto celsius = pending.setpointC ? std::optional<int>(0) : std::nullopt;
+    char payload[160];
+    return add("Pow", pending.power) && add("Mod", pending.mode) &&
+        add("SetTem", pending.setpointC) && add("TemUn", celsius) && add("TemRec", celsius) &&
+        add("WdSpd", pending.fan) && add("SwingLfRig", pending.horizontalVane) &&
+        add("SwUpDn", pending.verticalVane) &&
+        cJSON_PrintPreallocated(command.get(), payload, sizeof(payload), false) &&
+        sendPacked(udp, moduleMac, payload, 0, deviceKey.data());
 }
 
 void GreeAc::receive(uint32_t now) {
@@ -252,9 +407,9 @@ void GreeAc::receive(uint32_t now) {
     }
     packet[packetSize] = '\0';
     const Json envelope = parseObject(packet, packetSize);
-    const unsigned char* key = pendingReply == Reply::Status ? deviceKey.data() : bootstrapKey;
+    const unsigned char* key = bound ? deviceKey.data() : bootstrapKey;
     // Stock modules can send V1 discovery replies even when binding and status use V2.
-    const bool discoveryV1 = pendingReply == Reply::Discovery &&
+    const bool discoveryV1 = activeCommand == Command::Discover &&
         !cJSON_GetObjectItemCaseSensitive(envelope.get(), "tag");
     const Json payload = discoveryV1 ? decryptDiscoveryV1(envelope.get()) : decryptReply(envelope.get(), key);
     if (!payload) {
@@ -265,7 +420,7 @@ void GreeAc::receive(uint32_t now) {
         return;
     }
 
-    if (pendingReply == Reply::Discovery) {
+    if (activeCommand == Command::Discover) {
         if (strcmp(type, "dev") != 0) {
             return;
         }
@@ -273,12 +428,12 @@ void GreeAc::receive(uint32_t now) {
         if (mac && strlen(mac) == sizeof(moduleMac) - 1 &&
             strspn(mac, "0123456789abcdefABCDEF") == sizeof(moduleMac) - 1) {
             memcpy(moduleMac, mac, sizeof(moduleMac));
-            request(Reply::Bind, now);
+            sendCommand(Command::Bind, now);
         }
         return;
     }
 
-    if (pendingReply == Reply::Bind && strcmp(type, "bindok") == 0) {
+    if (activeCommand == Command::Bind && strcmp(type, "bindok") == 0) {
         const char* newKey = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(payload.get(), "key"));
         if (!newKey || strlen(newKey) != deviceKey.size() || !successResult(payload.get())) {
             failPoll("invalid bind reply");
@@ -286,13 +441,26 @@ void GreeAc::receive(uint32_t now) {
         }
         memcpy(deviceKey.data(), newKey, deviceKey.size());
         bound = true;
-        request(Reply::Status, now);
-    } else if (pendingReply == Reply::Status && strcmp(type, "dat") == 0) {
+        sendCommand(Command::PollStatus, now);
+    } else if (activeCommand == Command::PollStatus && strcmp(type, "dat") == 0) {
         if (!successResult(payload.get()) || !readStatus(payload.get())) {
             failPoll("invalid status reply");
             return;
         }
-        pendingReply = Reply::None;
+        activeCommand = Command::None;
+    } else if (activeCommand == Command::Set && strcmp(type, "res") == 0) {
+        const char* mac = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(payload.get(), "mac"));
+        if (!mac) {
+            mac = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(envelope.get(), "cid"));
+        }
+        if (!mac || strcmp(mac, moduleMac) != 0) {
+            return;
+        }
+        if (!successResult(payload.get())) {
+            failSet("AC rejected request");
+            return;
+        }
+        activeCommand = Command::None;
     }
 }
 
@@ -326,20 +494,25 @@ bool GreeAc::readStatus(const cJSON* payload) {
             next.verticalVane = decodeEnum(number, VerticalVane::Default, VerticalVane::BottomSwing);
         }
     }
-    state = next;
+    current = next;
     return true;
 }
 
 void GreeAc::resetSession() {
     udp.stop();
-    pendingReply = Reply::None;
+    activeCommand = Command::None;
     bound = false;
     moduleMac[0] = '\0';
     deviceKey.fill(0);
-    state = {};
+    current = {};
 }
 
 void GreeAc::failPoll(const char* reason) {
     logger.log("Gree AC poll: %s", reason);
     resetSession();
+}
+
+void GreeAc::failSet(const char* reason) {
+    logger.log("Gree AC command: %s", reason);
+    activeCommand = Command::None;
 }

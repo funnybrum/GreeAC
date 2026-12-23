@@ -1,6 +1,6 @@
 # Gree AC Controller
 
-Local Wi-Fi interface for the Gree Airy 18, built on a Shelly 1PM Gen4. The Shelly switches mains power to the AC, measures its electrical consumption, and reads its operating state from the stock Gree Wi-Fi module. A local HTTP API exposes the AC and Shelly status and controls the mains relay.
+Local Wi-Fi interface for the Gree Airy 18, built on a Shelly 1PM Gen4. The Shelly switches mains power to the AC and measures its electrical consumption. The local HTTP API controls the relay and reads and sets AC operating settings through the stock Gree Wi-Fi module.
 
 ## Hardware
 
@@ -22,13 +22,14 @@ The Shelly must be able to reach the Gree module on the LAN. The firmware contac
 
 ### Mains power and AutoOff
 
-The relay turns on at startup. Use `/on` to restore mains power and `/off` to cut it. AutoOff cuts mains after the measured load stays below 80 W for more than one hour. This limits the energy used by the AC's pan heater while the unit is idle. Without this a cold thay can consume 1.7kWh with the AC staying off.
+The relay turns on at startup. Use `/on` to restore mains power and `/off` to cut it. AutoOff cuts mains after the measured load stays below 80 W for more than one hour. This limits the energy used by the AC's pan heater, which can consume 1.7 kWh on a cold day while the AC is idle.
 
 ### Local HTTP API
 
 | Endpoint | Function |
 | --- | --- |
 | `GET /get` | Read AC status, mains relay state, and electrical measurements. |
+| `GET /set` | Stage one or more AC settings from query parameters. |
 | `GET /on` | Restore mains power to the AC. |
 | `GET /off` | Cut mains power to the AC. |
 | `GET /settings` | Open the configuration page. The root path redirects here. |
@@ -37,17 +38,63 @@ The relay turns on at startup. Use `/on` to restore mains power and `/off` to cu
 | `GET /reboot` | Restart the Shelly. |
 | `POST /update` | Upload a firmware image over the air. |
 
-In `/get`, `load` is the mains relay state and `ac.power` is the Gree operating state. For example, `load` can be `"on"` while `ac.power` is `"off"`. The `ac` object also reports `mode`, `setpoint` in whole degrees Celsius, `fan`, `horizontal_vane`, and `vertical_vane`. Vane positions are reported as Gree position codes.
+#### Read current AC state
 
-The first Gree poll can start once the relay reports 11 seconds on. Further polls run every 10 seconds. AC fields are `null` while mains is off, during startup, or when the corresponding reading is unavailable. Direct AC setting changes are planned in the [integration spec](docs/gree-airy-integration-spec.md).
+`GET /get` returns JSON with electrical measurements, board temperature, the mains relay state (`load`), and the `ac` object. The relay can be `"on"` while `ac.power` is `"off"`.
 
-### Verify Gree AC status
+| Field under `ac` or in the `/set` query | Values |
+| --- | --- |
+| `power` | `on`, `off` |
+| `mode` | `auto`, `cool`, `dry`, `fan`, `heat` |
+| `setpoint` | Target temperature in whole degrees Celsius. Writes accept `16`–`30`. |
+| `fan` | `auto`, `low`, `medium-low`, `medium`, `medium-high`, `high` |
+| `horizontal_vane` | `0` default, `1` full swing, `2` left, `3` center-left, `4` center, `5` center-right, `6` right |
+| `vertical_vane` | `0` default, `1` full swing, `2`–`6` fixed positions from top to bottom, `7`–`11` regional swing from top to bottom |
+
+All six fields are always present. An unavailable reading is JSON `null`, including while mains is off or before the first successful poll. Polling can start once the relay reports 11 whole seconds on and repeats every 10 seconds.
+
+#### Set AC operating settings
+
+`GET /set` takes `name=value` query parameters separated by `&`. A valid request restores mains if needed, queues the settings, and returns an empty `202 Accepted`. With no parsed parameters, it returns the same response without switching the relay or queuing settings. An invalid value, duplicate field, or unknown parameter returns `400 Bad Request`.
+
+The HTTP server skips query segments without an equals sign. Use `fan=` to send an explicit empty value, which returns `400`.
+
+Include `power=on` to also switch on AC operating power. The controller sends queued fields together once the relay reports at least 11 whole seconds on and the Gree session is ready. If several accepted requests update the same field before the send, the latest value wins.
 
 ```sh
-curl -sS http://gree-ac/get
+device=http://workshop-ac
+
+# Switch the AC on in heat mode at 22 °C with medium fan speed.
+curl -i "$device/set?power=on&mode=heat&setpoint=22&fan=medium"
+
+# Center the horizontal vane and use full vertical swing.
+curl -i "$device/set?horizontal_vane=4&vertical_vane=1"
 ```
 
-With the relay off, check that `load` is `"off"` and all fields under `ac` are `null`. Restore mains through `/on`, then check `/get` during startup and again after the first poll. Change an AC setting with the IR remote and check that `/get` reflects it after the next poll. If the readings stay unavailable, check `/logs` for Gree polling messages.
+#### Sanity-check the mode, set temperature, and vanes
+
+After running the heat and vane commands, allow for startup if mains was off and check what the AC reports after a poll. With `jq` installed, select the fields below. The sample shows the reported values when the AC applies all four settings.
+
+```sh
+curl -sS "$device/get" | jq '.ac | {mode, setpoint, horizontal_vane, vertical_vane}'
+```
+
+```json
+{
+  "mode": "heat",
+  "setpoint": 22,
+  "horizontal_vane": 4,
+  "vertical_vane": 1
+}
+```
+
+If a reading stays unavailable or a setting does not appear, check `curl -sS "$device/logs"` for polling or command failures. The AC can constrain fan or vane settings in some operating modes. Use the polled values to confirm what it applied.
+
+To change the mode by itself after this check, run the following command.
+
+```sh
+curl -i "$device/set?mode=cool"
+```
 
 ## InfluxDB integration
 
