@@ -3,7 +3,6 @@
 #include <WiFiUdp.h>
 #include <array>
 #include <optional>
-#include <string_view>
 
 class Logger;
 class Relay;
@@ -34,8 +33,9 @@ class GreeAc {
         void setVerticalVane(VerticalVane position);
         static const char* powerToString(Power power);
         static const char* modeToString(Mode mode);
-        static std::optional<Mode> modeFromString(std::string_view name);
         static const char* fanToString(FanSpeed speed);
+        static const char* horizontalVaneToString(HorizontalVane position);
+        static const char* verticalVaneToString(VerticalVane position);
         static constexpr int minSetpointC = 8;
         static constexpr int maxSetpointC = 30;
 

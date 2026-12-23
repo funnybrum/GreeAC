@@ -32,14 +32,6 @@ std::optional<int> parseNumber(const String& text, int min, int max) {
     return number >= min && number <= max ? std::optional<int>(number) : std::nullopt;
 }
 
-template <typename Enum>
-std::optional<Enum> parsePosition(const String& text, Enum last) {
-    if (const auto position = parseNumber(text, 0, static_cast<int>(last))) {
-        return static_cast<Enum>(*position);
-    }
-    return std::nullopt;
-}
-
 template <typename T>
 bool readField(std::optional<T>& field, std::optional<T> value) {
     if (field || !value) {
@@ -59,12 +51,15 @@ struct AcSettings {
 
     bool read(const String& key, const String& value) {
         using Power = GreeAc::Power;
+        using Mode = GreeAc::Mode;
         using Fan = GreeAc::FanSpeed;
+        using HorizontalVane = GreeAc::HorizontalVane;
+        using VerticalVane = GreeAc::VerticalVane;
         if (key == String("power")) {
             return readField(power, parseName(value, Power::Off, Power::On, GreeAc::powerToString));
         }
         if (key == String("mode")) {
-            return readField(mode, GreeAc::modeFromString({value.c_str(), value.length()}));
+            return readField(mode, parseName(value, Mode::Auto, Mode::Heat, GreeAc::modeToString));
         }
         if (key == String("setpoint")) {
             return readField(setpoint, parseNumber(value, GreeAc::minSetpointC, GreeAc::maxSetpointC));
@@ -73,10 +68,12 @@ struct AcSettings {
             return readField(fan, parseName(value, Fan::Auto, Fan::High, GreeAc::fanToString));
         }
         if (key == String("horizontal_vane")) {
-            return readField(horizontalVane, parsePosition(value, GreeAc::HorizontalVane::Right));
+            return readField(horizontalVane,
+                parseName(value, HorizontalVane::Default, HorizontalVane::Right, GreeAc::horizontalVaneToString));
         }
         if (key == String("vertical_vane")) {
-            return readField(verticalVane, parsePosition(value, GreeAc::VerticalVane::BottomSwing));
+            return readField(verticalVane,
+                parseName(value, VerticalVane::Default, VerticalVane::BottomSwing, GreeAc::verticalVaneToString));
         }
         return false;
     }
@@ -131,6 +128,7 @@ void HttpServer::registerHandlers() {
     server->on("/settings", std::bind(&HttpServer::handle_settings, this));
     server->on("/get", std::bind(&HttpServer::handle_get, this));
     server->on("/set", HTTP_GET, std::bind(&HttpServer::handle_set, this));
+    server->on("/help", HTTP_GET, std::bind(&HttpServer::handle_help, this));
 
     server->on("/on", std::bind(&HttpServer::handle_on, this));
     server->on("/off", std::bind(&HttpServer::handle_off, this));
@@ -165,8 +163,8 @@ void HttpServer::handle_get() {
         jsonName(ac.getMode(), GreeAc::modeToString, mode),
         jsonNumber(ac.getSetpointC(), setpoint),
         jsonName(ac.getFan(), GreeAc::fanToString, fan),
-        jsonNumber(ac.getHorizontalVane(), horizontalVane),
-        jsonNumber(ac.getVerticalVane(), verticalVane));
+        jsonName(ac.getHorizontalVane(), GreeAc::horizontalVaneToString, horizontalVane),
+        jsonName(ac.getVerticalVane(), GreeAc::verticalVaneToString, verticalVane));
     server->send(200, "application/json", response);
 }
 
@@ -182,6 +180,10 @@ void HttpServer::handle_set() {
         settings->apply();
     }
     server->send(202);
+}
+
+void HttpServer::handle_help() {
+    server->send_P(200, PSTR("text/plain"), HELP_TEXT);
 }
 
 void HttpServer::handle_settings() {

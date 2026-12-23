@@ -10,6 +10,7 @@ class HttpServer: public WebServerBase {
         void handle_root();
         void handle_get();
         void handle_set();
+        void handle_help();
         void handle_on();
         void handle_off();
         void handle_settings();

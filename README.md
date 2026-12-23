@@ -30,6 +30,7 @@ The relay turns on at startup. Use `/on` to restore mains power and `/off` to cu
 | --- | --- |
 | `GET /get` | Read AC status, mains relay state, and electrical measurements. |
 | `GET /set` | Stage one or more AC settings from query parameters. |
+| `GET /help` | List the supported `/set` settings and values in plain text. |
 | `GET /on` | Restore mains power to the AC. |
 | `GET /off` | Cut mains power to the AC. |
 | `GET /settings` | Open the configuration page. The root path redirects here. |
@@ -48,8 +49,8 @@ The relay turns on at startup. Use `/on` to restore mains power and `/off` to cu
 | `mode` | `auto`, `cool`, `dry`, `fan`, `heat` |
 | `setpoint` | Target temperature in whole degrees Celsius. The controller accepts `8`–`30`. |
 | `fan` | `auto`, `low`, `medium-low`, `medium`, `medium-high`, `high` |
-| `horizontal_vane` | `0` default, `1` full swing, `2` left, `3` center-left, `4` center, `5` center-right, `6` right |
-| `vertical_vane` | `0` default, `1` full swing, `2`–`6` fixed positions from top to bottom, `7`–`11` regional swing from top to bottom |
+| `horizontal_vane` | `default`, `full-swing`, `left`, `center-left`, `center`, `center-right`, `right` |
+| `vertical_vane` | `default`, `full-swing`, `top`, `upper`, `middle`, `lower`, `bottom`, `top-swing`, `upper-swing`, `middle-swing`, `lower-swing`, `bottom-swing` |
 
 All six fields are always present. An unavailable reading is JSON `null`, including while mains is off or before the first successful poll. Polling can start once the relay reports 11 whole seconds on and repeats every 10 seconds.
 
@@ -70,7 +71,7 @@ device=http://workshop-ac
 curl -i "$device/set?power=on&mode=heat&setpoint=22&fan=medium"
 
 # Center the horizontal vane and use full vertical swing.
-curl -i "$device/set?horizontal_vane=4&vertical_vane=1"
+curl -i "$device/set?horizontal_vane=center&vertical_vane=full-swing"
 ```
 
 #### Sanity-check the mode, set temperature, and vanes
@@ -85,8 +86,8 @@ curl -sS "$device/get" | jq '.ac | {mode, setpoint, horizontal_vane, vertical_va
 {
   "mode": "heat",
   "setpoint": 22,
-  "horizontal_vane": 4,
-  "vertical_vane": 1
+  "horizontal_vane": "center",
+  "vertical_vane": "full-swing"
 }
 ```
 

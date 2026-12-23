@@ -25,19 +25,6 @@ constexpr long startupSeconds = 10;
 constexpr size_t maxPacketSize = 1024;
 constexpr size_t maxPlaintextSize = 768;
 
-struct ModeName {
-    const char* name;
-    GreeAc::Mode mode;
-};
-
-constexpr ModeName modeNames[] = {
-    {"auto", GreeAc::Mode::Auto},
-    {"cool", GreeAc::Mode::Cool},
-    {"dry", GreeAc::Mode::Dry},
-    {"fan", GreeAc::Mode::FanOnly},
-    {"heat", GreeAc::Mode::Heat},
-};
-
 using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 
 Json parseObject(const char* text, size_t length) {
@@ -202,21 +189,14 @@ const char* GreeAc::powerToString(Power power) {
 }
 
 const char* GreeAc::modeToString(Mode mode) {
-    for (const auto& entry : modeNames) {
-        if (entry.mode == mode) {
-            return entry.name;
-        }
+    switch (mode) {
+        case Mode::Auto: return "auto";
+        case Mode::Cool: return "cool";
+        case Mode::Dry: return "dry";
+        case Mode::FanOnly: return "fan";
+        case Mode::Heat: return "heat";
     }
     return nullptr;
-}
-
-std::optional<GreeAc::Mode> GreeAc::modeFromString(std::string_view name) {
-    for (const auto& entry : modeNames) {
-        if (entry.name == name) {
-            return entry.mode;
-        }
-    }
-    return std::nullopt;
 }
 
 const char* GreeAc::fanToString(FanSpeed speed) {
@@ -227,6 +207,37 @@ const char* GreeAc::fanToString(FanSpeed speed) {
         case FanSpeed::Medium: return "medium";
         case FanSpeed::MediumHigh: return "medium-high";
         case FanSpeed::High: return "high";
+    }
+    return nullptr;
+}
+
+const char* GreeAc::horizontalVaneToString(HorizontalVane position) {
+    switch (position) {
+        case HorizontalVane::Default: return "default";
+        case HorizontalVane::FullSwing: return "full-swing";
+        case HorizontalVane::Left: return "left";
+        case HorizontalVane::CenterLeft: return "center-left";
+        case HorizontalVane::Center: return "center";
+        case HorizontalVane::CenterRight: return "center-right";
+        case HorizontalVane::Right: return "right";
+    }
+    return nullptr;
+}
+
+const char* GreeAc::verticalVaneToString(VerticalVane position) {
+    switch (position) {
+        case VerticalVane::Default: return "default";
+        case VerticalVane::FullSwing: return "full-swing";
+        case VerticalVane::Top: return "top";
+        case VerticalVane::Upper: return "upper";
+        case VerticalVane::Middle: return "middle";
+        case VerticalVane::Lower: return "lower";
+        case VerticalVane::Bottom: return "bottom";
+        case VerticalVane::TopSwing: return "top-swing";
+        case VerticalVane::UpperSwing: return "upper-swing";
+        case VerticalVane::MiddleSwing: return "middle-swing";
+        case VerticalVane::LowerSwing: return "lower-swing";
+        case VerticalVane::BottomSwing: return "bottom-swing";
     }
     return nullptr;
 }
