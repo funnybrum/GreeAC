@@ -3,9 +3,11 @@
 
 #include "WebServerBase.h"
 
+class GreeAc;
+
 class HttpServer: public WebServerBase {
     public:
-        HttpServer(Logger* logger, NetworkSettings* networkSettings);
+        HttpServer(Logger* logger, NetworkSettings* networkSettings, const GreeAc& ac);
         void registerHandlers();
         void handle_root();
         void handle_get();
@@ -13,6 +15,9 @@ class HttpServer: public WebServerBase {
         void handle_off();
         void handle_settings();
         void handle_blink();
+
+    private:
+        const GreeAc& ac;
 };
 
 #endif

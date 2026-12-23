@@ -1,18 +1,17 @@
 #ifndef _RELAY_H_
 #define _RELAY_H_
 
-#include "PowerMonitor.h"
+#include <stdint.h>
 
 class Relay {
     public:
         void begin();
-        void loop();
+        void on();
         void off();
         bool isOn() const { return outputOn; }
-        // durationSeconds = 0 - indefinite, != 0 - keep the relay ON only for the specified seconds
-        void on(uint16_t durationSeconds);
+        long getOnSeconds() const;
     private:
-        uint32_t turnOffAt = 0;
+        uint32_t turnedOnAtMs = 0;
         bool outputOn = false;
 };
 

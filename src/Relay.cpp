@@ -2,29 +2,27 @@
 
 void Relay::begin() {
     pinMode(RELAY_PIN, OUTPUT);
-    DEFAULT_RELAY_STATE(0);
+    on();
 }
 
-void Relay::loop() {
-    if (turnOffAt) {
-        if (millis() > turnOffAt) {
-            off();
-            turnOffAt = 0;
-        }
-    }
-}
-
-void Relay::on(uint16_t durationSeconds) {
-    if (durationSeconds != 0) {
-        turnOffAt = millis() + durationSeconds * 1000;
-    } else {
-        durationSeconds = 0;
+void Relay::on() {
+    if (outputOn) {
+        return;
     }
     digitalWrite(RELAY_PIN, HIGH);
+    turnedOnAtMs = millis();
     outputOn = true;
 }
 
 void Relay::off() {
     digitalWrite(RELAY_PIN, LOW);
     outputOn = false;
+}
+
+long Relay::getOnSeconds() const {
+    if (!outputOn) {
+        return 0;
+    }
+
+    return (millis() - turnedOnAtMs) / 1000;
 }

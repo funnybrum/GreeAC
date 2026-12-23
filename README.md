@@ -1,71 +1,63 @@
-# Power monitor
-## Summary
+# Gree AC Controller
 
-Custom firmware for the following smart plugs:
- * Sonoff Pow R2 (with CSE7789B)
- * Koogeek P1EU (same as BlitzWolf BW-SHP2)
- * Shelly 1PM Gen4 (ESP32-C6 with 8 MB flash and BL0942 power meter)
+Local Wi-Fi interface for the Gree Airy 18, built on a Shelly 1PM Gen4. The Shelly switches mains power to the AC, measures its electrical consumption, and reads its operating state from the stock Gree Wi-Fi module. A local HTTP API exposes the AC and Shelly status and controls the mains relay.
 
-This branch targets the Shelly 1PM Gen4. See the [Shelly hardware notes](docs/shelly-1pm-gen4-hardware.md) for the board revision and pinout.
+## Hardware
 
-## Note
+The controller runs on the Shelly 1PM Gen4 with an ESP32-C6, a BL0942 power meter, and an onboard temperature sensor. The Gree Airy 18 retains its stock Wi-Fi module. See the [Shelly hardware notes](docs/shelly-1pm-gen4-hardware.md) for the board and service connector.
 
-Dedicated branch for an AC. The AC is used rarely and when outside temperautre is below
- 2C it turns on a pan heater. That pan heater consumes ~1.7kWh per day even if the AC stays off.
- The power monitor has dedicated shut down timer that monitors the AC consumption. If it stays in
- the predefined range of ~70W for more than an hour - the AC gets turned off.
+## Building the project
 
- The relay is not most suitable for that purpose, but hopefully the AC has an inrush current
- limiting. The AC is Gree Airy 18.
+Run `pio run` from the project root. PlatformIO builds the `SHELLY_1PM_GEN4` environment and fetches the pinned [ESP32Base dependency](https://github.com/funnybrum/ESP32Base).
 
-On the Shelly, the relay turns on at startup. One press of the onboard button turns it on, and two or more quick presses turn it off.
+For initial serial flashing, follow the [service connector and reset notes](docs/shelly-1pm-gen4-hardware.md#service-connector-and-reset-behavior). With the board in download mode, run `pio run -t upload`.
 
+## Using the controller
 
-## Compiling
+### First boot
 
-The Shelly build uses the [ESP32Base](https://github.com/funnybrum/ESP32Base) library. PlatformIO fetches the pinned dependency and builds the default `SHELLY_1PM_GEN4` environment when you run `pio run` from the project root.
+On first boot, connect to the Wi-Fi access point named `gree-ac` and open [the setup page](http://192.168.0.1/). Set the hostname and Wi-Fi credentials, then save and restart. After the controller joins the LAN, open `/settings` at its hostname or IP address to update network, meter calibration, or telemetry settings. If it cannot join the configured network, it returns to access point mode.
 
-Initial flashing should be done with a USB to 3.3 V serial adapter. Disconnect mains and follow the [Shelly service connector notes](docs/shelly-1pm-gen4-hardware.md#service-connector-and-reset-behavior). With the board in download mode, run `pio run -t upload`.
+The Shelly must be able to reach the Gree module on the LAN. The firmware contacts `192.168.1.215:7000` and learns the module's MAC address during discovery. The IP and port are defined in [GreeAc.cpp](src/GreeAc.cpp).
 
-The Sonoff Pow R2 uses ESP8266 with 4MB flash and the Koogeek P1EU uses ESP8258 with 1MB flash. The original flashing references for those devices are below.
+### Mains power and AutoOff
 
- * [Sonoff POW R2](https://github.com/xoseperez/espurna/wiki/Hardware-Itead-Sonoff-POW-R2)
- * [Koogeek P1EU](https://github.com/xoseperez/espurna/wiki/Hardware-BLITZWOLF-BW-SHP2)
- * [Koogeek P1EU v2.3](https://github.com/arendst/Sonoff-Tasmota/issues/4303)
+The relay turns on at startup. Use `/on` to restore mains power and `/off` to cut it. AutoOff cuts mains after the measured load stays below 80 W for more than one hour. This limits the energy used by the AC's pan heater while the unit is idle. Without this a cold thay can consume 1.7kWh with the AC staying off.
 
-## Over-the-air programming
+### Local HTTP API
 
-The firmware supports OTA update. Below curl command executed from the project root will perform the update:
+| Endpoint | Function |
+| --- | --- |
+| `GET /get` | Read AC status, mains relay state, and electrical measurements. |
+| `GET /on` | Restore mains power to the AC. |
+| `GET /off` | Cut mains power to the AC. |
+| `GET /settings` | Open the configuration page. The root path redirects here. |
+| `GET /logs` | Show recent controller logs. |
+| `GET /blink` | Flash the Shelly's status LED. |
+| `GET /reboot` | Restart the Shelly. |
+| `POST /update` | Upload a firmware image over the air. |
+
+In `/get`, `load` is the mains relay state and `ac.power` is the Gree operating state. For example, `load` can be `"on"` while `ac.power` is `"off"`. The `ac` object also reports `mode`, `setpoint` in whole degrees Celsius, `fan`, `horizontal_vane`, and `vertical_vane`. Vane positions are reported as Gree position codes.
+
+The first Gree poll can start once the relay reports 11 seconds on. Further polls run every 10 seconds. AC fields are `null` while mains is off, during startup, or when the corresponding reading is unavailable. Direct AC setting changes are planned in the [integration spec](docs/gree-airy-integration-spec.md).
+
+### Verify Gree AC status
 
 ```sh
-device=http://power-monitor
-curl -H "Origin: $device" -F 'image=@.pio/build/SHELLY_1PM_GEN4/firmware.bin' "$device/update"
+curl -sS http://gree-ac/get
 ```
 
-## Network configuring
-
-After the firmware is successfully flashed and the microcontroler restarted it will enter in access point mode and open a network named power-monitor. Join that network. If your computer needs a manual IP address, use 192.168.0.2 with network mask 255.255.255.0. Go to http://192.168.0.1/ and you'll see the settings page.
-
-Configure the desired network preferences. If the controller fail to join the specified WiFi network - it will enter AP mode again and can be accessed for reconfiguration as noted above.
+With the relay off, check that `load` is `"off"` and all fields under `ac` are `null`. Restore mains through `/on`, then check `/get` during startup and again after the first poll. Change an AC setting with the IR remote and check that `/get` reflects it after the next poll. If the readings stay unavailable, check `/logs` for Gree polling messages.
 
 ## InfluxDB integration
 
-On the settings page there is a section with InfluxDB parameters. Most of them are self-explaining. The DB must not be password protected. After proper configuration the controller will push the telemetry data to the InfluxDB on regular intervals (specified by push interval). Wi-Fi stays on while telemetry is collected and pushed, so the HTTP endpoints remain available.
+The Shelly can publish power, current, voltage, power factor, and free heap to a local InfluxDB database without authentication. Configure the database and intervals in `/settings`. A 30-second collection interval and a 1,800-second push interval are a starting point. The controller also pushes when its telemetry buffer nears capacity.
 
-As guide for configuring the push and collect intervals - I use 30 seconds for collection interval and 1800 seconds for push interval. If the internal buffer used for telemetry data gets full before the next push cycle - the microcontroller will flush the buffer to the configured InfluxDB database.
+## OTA update
 
-## Debugging
+Build the firmware first, then run this from the project root. Use the controller hostname or its IP address.
 
-There are several log messages produced by the firmware. In order to access them - go to the http://ip_addr/logs and you'll see the last 1024 bytes of log messages.
-
-## HTTP API endpoints
-Once flashed the microcontroller will start a web server with the following endpoints
- * http://{ip_addr}/ -> redirect to http://{ip_addr}/settings
- * http://{ip_addr}/settings -> Configuration page.
- * http://{ip_addr}/get -> Returns power, current, voltage, power factor, energy, board temperature and `load`. The `load` field reports the relay output as `"on"` or `"off"` and defaults to `"off"` if the state is unknown.
- * http://{ip_addr}/on -> Turn on the power to the connected device.
- * http://{ip_addr}/off -> Turn of the power to the connected device.
- * http://{ip_addr}/reboot -> Reboots the microcontroller.
- * http://{ip_addr}/blink -> Flash the status LED.
- * http://{ip_addr}/logs -> Return the logs from the microcontroller.
- * http://{ip_addr}/update -> ESP32 OTA firmware update endpoint.
+```sh
+device=http://gree-ac
+curl -H "Origin: $device" -F 'image=@.pio/build/SHELLY_1PM_GEN4/firmware.bin' "$device/update"
+```

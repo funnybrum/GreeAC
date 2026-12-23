@@ -1,11 +1,57 @@
 #include "PowerMonitor.h"
+#include "GreeAc.h"
 #include "HttpServer.h"
 #include "WebPages.h"
 
 char buffer[4096];
 
-HttpServer::HttpServer(Logger* logger, NetworkSettings* networkSettings)
-    :WebServerBase(networkSettings, logger) {
+namespace {
+const char* jsonName(std::optional<GreeAc::Power> power) {
+    if (!power) {
+        return "null";
+    }
+    return *power == GreeAc::Power::On ? "\"on\"" : "\"off\"";
+}
+
+const char* jsonName(std::optional<GreeAc::Mode> mode) {
+    if (mode) {
+        switch (*mode) {
+            case GreeAc::Mode::Auto: return "\"auto\"";
+            case GreeAc::Mode::Cool: return "\"cool\"";
+            case GreeAc::Mode::Dry: return "\"dry\"";
+            case GreeAc::Mode::FanOnly: return "\"fan\"";
+            case GreeAc::Mode::Heat: return "\"heat\"";
+        }
+    }
+    return "null";
+}
+
+const char* jsonName(std::optional<GreeAc::FanSpeed> speed) {
+    if (speed) {
+        switch (*speed) {
+            case GreeAc::FanSpeed::Auto: return "\"auto\"";
+            case GreeAc::FanSpeed::Low: return "\"low\"";
+            case GreeAc::FanSpeed::MediumLow: return "\"medium-low\"";
+            case GreeAc::FanSpeed::Medium: return "\"medium\"";
+            case GreeAc::FanSpeed::MediumHigh: return "\"medium-high\"";
+            case GreeAc::FanSpeed::High: return "\"high\"";
+        }
+    }
+    return "null";
+}
+
+template <typename T>
+const char* jsonNumber(std::optional<T> value, char (&number)[16]) {
+    if (!value) {
+        return "null";
+    }
+    snprintf(number, sizeof(number), "%d", static_cast<int>(*value));
+    return number;
+}
+}
+
+HttpServer::HttpServer(Logger* logger, NetworkSettings* networkSettings, const GreeAc& ac)
+    :WebServerBase(networkSettings, logger), ac(ac) {
 }
 
 void HttpServer::registerHandlers() {
@@ -24,7 +70,10 @@ void HttpServer::handle_root() {
 }
 
 void HttpServer::handle_get() {
-    char response[384];
+    char response[512];
+    char setpoint[16];
+    char horizontalVane[16];
+    char verticalVane[16];
     snprintf(
         response,
         sizeof(response),
@@ -35,7 +84,13 @@ void HttpServer::handle_get() {
         powerSensor.getPowerFactor(),
         powerSensor.getEnergy_Wh(),
         tempSensor.getBoardTemperature_C(),
-        relay.isOn() ? "on" : "off");
+        relay.isOn() ? "on" : "off",
+        jsonName(ac.getPower()),
+        jsonName(ac.getMode()),
+        jsonNumber(ac.getSetpointC(), setpoint),
+        jsonName(ac.getFan()),
+        jsonNumber(ac.getHorizontalVane(), horizontalVane),
+        jsonNumber(ac.getVerticalVane(), verticalVane));
     server->send(200, "application/json", response);
 }
 
@@ -64,13 +119,9 @@ void HttpServer::handle_settings() {
 }
 
 void HttpServer::handle_on() {
-    uint16_t duration = 0;
-    if (server->args() == 1 && server->argName(0).equals("duration")) {
-        duration = atoi(server->arg(0).c_str());
-    }
     logger->log("/on");
     server->send(200);
-    relay.on(duration);
+    relay.on();
 }
 
 void HttpServer::handle_off() {

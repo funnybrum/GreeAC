@@ -1,7 +1,5 @@
 #include "PowerMonitor.h"
 
-#ifdef SHELLY_1PM_GEN4
-
 void TempSensor::begin() {
     analogSetPinAttenuation(BOARD_NTC_PIN, ADC_11db);
 }
@@ -23,5 +21,3 @@ float TempSensor::getBoardTemperature_C() const {
     const float resistanceRatio = millivolts / (SUPPLY_MV - millivolts);
     return 1.0f / (1.0f / REFERENCE_K + logf(resistanceRatio) / NTC_BETA) - 273.15f;
 }
-
-#endif

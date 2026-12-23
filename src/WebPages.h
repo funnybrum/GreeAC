@@ -28,5 +28,13 @@ const char GET_JSON[] PROGMEM = R"=====({
   "power_factor": %.2f,
   "energy": %.4f,
   "board_temperature": %.1f,
-  "load": "%s"
+  "load": "%s",
+  "ac": {
+    "power": %s,
+    "mode": %s,
+    "setpoint": %s,
+    "fan": %s,
+    "horizontal_vane": %s,
+    "vertical_vane": %s
+  }
 })=====";

@@ -1,5 +1,4 @@
-#ifndef _POWERSENSORBASE_H_
-#define _POWERSENSORBASE_H_
+#pragma once
 
 #include "WebServerBase.h"
 
@@ -24,22 +23,20 @@ struct PowerSensorSettings {
     float powerCoef;
 };
 
-/*
- * Common power sensor interface.
- */
-class PowerSensorBase {
+class PowerSensor {
     public:
-        virtual void begin();
-        virtual void loop() = 0;
+        void begin();
+        void loop();
 
-        virtual float getPower_W();
-        virtual float getVoltage_V();
+        float getPower_W();
+        float getVoltage_V();
         float getCurrent_A();
         float getPowerFactor();
+        float getEnergy_Wh() const;
 
         void get_config_page(char* buffer);
         void parse_config_params(WebServerBase* webServer);
-    protected:
+    private:
         static const uint8_t SAMPLE_COUNT = 4;
 
         struct Sample {
@@ -55,8 +52,9 @@ class PowerSensorBase {
         long voltage = 0;
         long current = 0;
         long power = 0;
+        uint32_t lastRequest = 0;
+        float energyWh = 0.0f;
 
         void addSample(long sampleVoltage, long sampleCurrent, long samplePower);
+        void readMeasurements();
 };
-
-#endif
