@@ -5,11 +5,10 @@
 
 class AutoOff {
     public:
-        void begin();
         void loop();
+
     private:
-        uint32_t lowPowerSince = 0;
-        bool lowPowerTimerActive = false;
+        uint32_t timerStartedAt = 0;
 };
 
 #endif

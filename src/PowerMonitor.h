@@ -6,8 +6,7 @@
 
 #define LOG_SIZE 1024
 
-#define AUTO_OFF_MAX_POWER_W 80.0f
-#define AUTO_OFF_TIMEOUT_MS (3600UL * 1000)
+#define AUTO_OFF_TIMEOUT_MS (30UL * 60 * 1000)
 
 #include <esp32-base.h>
 

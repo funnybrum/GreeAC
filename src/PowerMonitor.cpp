@@ -28,7 +28,6 @@ void setup()
     tempSensor.begin();
     led.begin();
     relay.begin();
-    autoOff.begin();
 
     wifi.connect();
 }
@@ -40,9 +39,9 @@ void loop() {
     powerSensor.loop();
     tempSensor.loop();
     led.loop();
-    autoOff.loop();
     ac.loop();
     httpServer.loop();
+    autoOff.loop();
 
     delay(100);
 }

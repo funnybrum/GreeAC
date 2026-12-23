@@ -22,7 +22,7 @@ The Shelly must be able to reach the Gree module on the LAN. The firmware contac
 
 ### Mains power and AutoOff
 
-The relay turns on at startup. Use `/on` to restore mains power and `/off` to cut it. AutoOff cuts mains after the measured load stays below 80 W for more than one hour. This limits the energy used by the AC's pan heater, which can consume 1.7 kWh on a cold day while the AC is idle.
+The relay turns on at startup. Use `/on` to restore mains power and `/off` to cut it. While the relay is on, AutoOff counts time when the AC reports off or its power state is unavailable. It cuts mains after 30 continuous minutes in either state, including transitions between them. The timer resets when the AC reports on or the relay turns off. This limits the energy used by the AC's pan heater, which can consume 1.7 kWh on a cold day while the AC is idle.
 
 ### Local HTTP API
 
