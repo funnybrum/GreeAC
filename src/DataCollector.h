@@ -12,4 +12,6 @@ class DataCollector: public InfluxDBCollector {
         void afterPush() {};
         virtual void beforePush() {};
 
+    private:
+        uint8_t idleCalls = 0;
 };

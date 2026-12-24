@@ -13,11 +13,14 @@ bool DataCollector::shouldCollect() {
 }
 
 void DataCollector::collectData() {
+    // Reduce telemetry 10x times when the AC is off.
+    if (!relay.isOn() && idleCalls < 9) {
+        idleCalls++;
+        return;
+    }
+    idleCalls = 0;
+
     this->append("power", powerSensor.getPower_W(), 1);
-    this->append("current", powerSensor.getCurrent_A(), 2);
-    this->append("voltage", powerSensor.getVoltage_V(), 1);
-    this->append("power_factor", powerSensor.getPowerFactor(), 2);
-    this->append("free_heap", ESP.getFreeHeap());
 }
 
 bool DataCollector::shouldPush() {
